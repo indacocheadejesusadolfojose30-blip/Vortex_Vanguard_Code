@@ -21,16 +21,16 @@ int time_left(std::uint32_t start) {
   return std::max(0, AUTONOMOUS_MS - STOP_BUFFER_MS - elapsed);
 }
 
-void drive_forward(double distance, int speed, int max_time, std::uint32_t start) {
+bool drive_forward(double distance, int speed, int max_time, std::uint32_t start) {
   const int timeout = std::min(max_time, time_left(start));
-  if (timeout <= 0) return;
+  if (timeout <= 0) return false;
 
-  xd::move_relative(0, distance, speed, timeout);
+  return xd::move_relative(0, distance, speed, timeout);
 }
 
-void turn(double heading, int speed, int max_time, std::uint32_t start) {
+bool turn(double heading, int speed, int max_time, std::uint32_t start) {
   const int timeout = std::min(max_time, time_left(start));
-  if (timeout > 0) xd::turn_to(heading, speed, timeout);
+  return timeout > 0 && xd::turn_to(heading, speed, timeout);
 }
 
 void wait(int duration, std::uint32_t start) {
@@ -61,6 +61,14 @@ void move_lift(int dir, int duration, std::uint32_t start) {
   xd::pillar_set(0);
 }
 
+void abort_path(const char* reason) {
+  xd::stop_drive(true);
+  xd::pillar_set(0);
+  xd::hand_set(0);
+  xd::wrist_set(0);
+  pros::lcd::set_text(2, reason);
+}
+
 }  // namespace
 
 void run_autonomous_path() {
@@ -75,31 +83,47 @@ void run_autonomous_path() {
   xd::hand_set(0);
 
   // Drive into the object while the claw closes around it.
-  if (time_left(start) > 0) {
-    xd::hand_set(1);
-    drive_forward(PICKUP_IN, 70, 2200, start);
-    wait(300, start);
-    xd::hand_set(0);
+  if (time_left(start) <= 0) {
+    abort_path("AUTO: no pickup time");
+    return;
+  }
+  xd::hand_set(1);
+  const bool reached_pickup = drive_forward(PICKUP_IN, 70, 2200, start);
+  wait(300, start);
+  xd::hand_set(0);
+  if (!reached_pickup) {
+    abort_path("AUTO: pickup drive failed");
+    return;
   }
 
   // Face the goal, then drive forward to score.
   move_lift(1, LIFT_MS, start);
   move_wrist(1, WRIST_MOVE_MS, start);
-  turn(SCORE_HEADING, 75, 2000, start);
-  drive_forward(GOAL_IN, 85, 1800, start);
+  if (!turn(SCORE_HEADING, 75, 2000, start)) {
+    abort_path("AUTO: score turn failed");
+    return;
+  }
+  if (!drive_forward(GOAL_IN, 85, 1800, start)) {
+    abort_path("AUTO: score drive failed");
+    return;
+  }
 
   // Release the load, face back toward the pickup lane, and return.
   move_lift(-1, 250, start);
   xd::hand_set(-1);
   wait(250, start);
   xd::hand_set(0);
-  turn(RETURN_HEADING, 75, 2500, start);
-  drive_forward(GOAL_IN, 100, 1800, start);
-  turn(180.0, 75, 2000, start);
-  drive_forward(PICKUP_IN, 100, 2200, start);
+  if (!turn(RETURN_HEADING, 75, 2500, start) ||
+      !drive_forward(GOAL_IN, 100, 1800, start) ||
+      !turn(180.0, 75, 2000, start) ||
+      !drive_forward(PICKUP_IN, 100, 2200, start)) {
+    abort_path("AUTO: return path failed");
+    return;
+  }
 
   xd::pillar_set(0);
   xd::hand_set(0);
   xd::wrist_set(0);
   xd::stop_drive(true);
+  pros::lcd::set_text(2, "AUTO: complete");
 }

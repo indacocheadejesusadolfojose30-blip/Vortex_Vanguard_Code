@@ -224,9 +224,9 @@ void test_wheels() {
 }
 
 // ------------------------------------------------------------- AUTON DRIVING
-void move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
+bool move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
   const double dist = std::hypot(x_in, y_in);
-  if (dist < 0.05) return;
+  if (dist < 0.05) return true;
   const double ux = x_in / dist;
   const double uy = y_in / dist;
   max_speed = static_cast<int>(clampd(max_speed, 25, 127));
@@ -241,6 +241,7 @@ void move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
 
   double cmd = 0.0;
   int settled_ms = 0;
+  bool reached = false;
   const std::uint32_t t0 = pros::millis();
 
   while (static_cast<int>(pros::millis() - t0) < timeout_ms) {
@@ -281,23 +282,28 @@ void move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
     if (std::fabs(error) <= DISTANCE_TOLERANCE_IN &&
         std::fabs(cross_error) <= DISTANCE_TOLERANCE_IN) {
       settled_ms += 10;
-      if (settled_ms >= 100) break;
+      if (settled_ms >= 100) {
+        reached = true;
+        break;
+      }
     } else {
       settled_ms = 0;
     }
     pros::delay(10);
   }
   stop_drive(true);
+  return reached;
 }
 
 // ------------------------------------------------------------ AUTON TURNING
 namespace {
 
-void turn_by_encoders(double delta_deg, int max_speed, int timeout_ms) {
+bool turn_by_encoders(double delta_deg, int max_speed, int timeout_ms) {
   const double target = delta_deg * kPi / 180.0 * kInchPerRadian;
   tare_all();
   set_brake(pros::MotorBrake::coast);
   int settled_ms = 0;
+  bool reached = false;
   const std::uint32_t t0 = pros::millis();
 
   while (static_cast<int>(pros::millis() - t0) < timeout_ms) {
@@ -311,34 +317,42 @@ void turn_by_encoders(double delta_deg, int max_speed, int timeout_ms) {
       settled_ms = 0;
     } else {
       settled_ms += 10;
-      if (settled_ms >= 120) break;
+      if (settled_ms >= 120) {
+        reached = true;
+        break;
+      }
     }
     drive_vector(0, 0, out);
     pros::delay(10);
   }
   stop_drive(true);
+  const double progress =
+      (wheel_in(front_left) + wheel_in(back_left) - wheel_in(front_right) - wheel_in(back_right)) / 4.0;
+  software_heading =
+      wrap360(software_heading + progress / kInchPerRadian * 180.0 / kPi);
+  return reached;
 }
 
 }  // namespace
 
-void turn_to(double target_deg, int max_speed, int timeout_ms) {
+bool turn_to(double target_deg, int max_speed, int timeout_ms) {
   max_speed = static_cast<int>(clampd(max_speed, 25, 127));
   if (!imu_ok()) {
-    turn_by_encoders(wrap180(target_deg - software_heading), max_speed, timeout_ms);
-    software_heading = wrap360(target_deg);
-    return;
+    return turn_by_encoders(wrap180(target_deg - software_heading), max_speed,
+                            timeout_ms);
   }
 
   set_brake(pros::MotorBrake::coast);
   double prev_error = wrap180(target_deg - imu.get_heading());
   int settled_ms = 0;
+  bool reached = false;
   const std::uint32_t t0 = pros::millis();
 
   while (static_cast<int>(pros::millis() - t0) < timeout_ms) {
     const double h = imu.get_heading();
     if (!std::isfinite(h)) break;
     const double error = wrap180(target_deg - h);
-    const double d = error - prev_error;
+    const double d = wrap180(error - prev_error);
     prev_error = error;
 
     double out = 0.0;
@@ -350,7 +364,10 @@ void turn_to(double target_deg, int max_speed, int timeout_ms) {
 
     if (std::fabs(error) <= TURN_TOLERANCE_DEG && std::fabs(d) < 0.3) {
       settled_ms += 10;
-      if (settled_ms >= 120) break;
+      if (settled_ms >= 120) {
+        reached = true;
+        break;
+      }
     } else {
       settled_ms = 0;
     }
@@ -358,6 +375,7 @@ void turn_to(double target_deg, int max_speed, int timeout_ms) {
   }
   stop_drive(true);
   software_heading = wrap360(heading());
+  return reached;
 }
 
 }  // namespace xd

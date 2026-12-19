@@ -31,8 +31,7 @@ inline constexpr int PORT_IMU = 2;
 // ------------------------------------------------------------- PILLAR (4-BAR)
 inline constexpr int PORT_PILLAR_A = 13;
 inline constexpr int PORT_PILLAR_B = 17;
-// Both motors face the same direction, so neither is reversed.
-// If the pillar goes DOWN when you press R1, flip BOTH flags.
+// If pushing the right stick UP lowers the pillar, flip BOTH flags.
 // If the pillar twists or the motors fight each other, flip only ONE.
 inline constexpr bool REV_PILLAR_A = false;
 inline constexpr bool REV_PILLAR_B = true;
@@ -108,8 +107,9 @@ void reset_heading(double degrees = 0.0);
 // the IMU is not working, so the robot just drives without correcting.
 double heading_correction(double target_deg);
 
-void move_relative(double x_in, double y_in, int max_speed = 110, int timeout_ms = 0);
-void turn_to(double target_deg, int max_speed = 100, int timeout_ms = 2000);
+// Motion functions return true only after reaching and settling at the target.
+bool move_relative(double x_in, double y_in, int max_speed = 110, int timeout_ms = 0);
+bool turn_to(double target_deg, int max_speed = 100, int timeout_ms = 2000);
 
 // Pillar: dir = +1 up, -1 down, 0 stop and actively hold that height.
 void pillar_set(int dir);
@@ -122,8 +122,8 @@ void hand_set(int dir);
 // Wrist: dir = +1 up, -1 down, 0 stop and hold that angle.
 void wrist_set(int dir);
 
-// Wheel test: spins each drive wheel alone for 1 s, in order, and shows
-// its name on the brain screen. Every wheel should push the robot FORWARD.
+// Wheel test: spins each configured drive motor alone for 1 s and shows its
+// expected wheel position and port on the brain screen.
 void test_wheels();
 
 }  // namespace xd
