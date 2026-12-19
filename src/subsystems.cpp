@@ -321,6 +321,11 @@ bool turn_by_encoders(double delta_deg, int max_speed, int timeout_ms) {
   while (static_cast<int>(pros::millis() - t0) < timeout_ms) {
     const double progress =
         (wheel_in(front_left) + wheel_in(back_left) - wheel_in(front_right) - wheel_in(back_right)) / 4.0;
+    if (!std::isfinite(progress)) {
+      stop_drive(true);
+      pros::lcd::set_text(3, "Check drive encoders");
+      return false;
+    }
     const double error = target - progress;
     double out = 0.0;
     if (std::fabs(error) > 0.4) {
@@ -340,6 +345,7 @@ bool turn_by_encoders(double delta_deg, int max_speed, int timeout_ms) {
   stop_drive(true);
   const double progress =
       (wheel_in(front_left) + wheel_in(back_left) - wheel_in(front_right) - wheel_in(back_right)) / 4.0;
+  if (!std::isfinite(progress)) return false;
   software_heading =
       wrap360(software_heading + progress / kInchPerRadian * 180.0 / kPi);
   return reached;

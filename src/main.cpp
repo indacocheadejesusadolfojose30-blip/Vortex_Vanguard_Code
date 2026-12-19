@@ -7,7 +7,7 @@ namespace {
 enum class Route { Original, DriveTest, Preload };
 
 // Choose Route::Original, Route::DriveTest or Route::Preload, then build and upload.
-constexpr Route AUTON_ROUTE = Route::Original;
+constexpr Route AUTON_ROUTE = Route::Preload;
 }  // namespace
 
 void initialize() {
