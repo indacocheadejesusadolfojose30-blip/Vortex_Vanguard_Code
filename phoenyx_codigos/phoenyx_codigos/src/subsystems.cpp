@@ -22,6 +22,7 @@ pros::Imu imu(PORT_IMU);
 pros::Motor pillar_a(REV_PILLAR_A ? -PORT_PILLAR_A : PORT_PILLAR_A);
 pros::Motor pillar_b(REV_PILLAR_B ? -PORT_PILLAR_B : PORT_PILLAR_B);
 pros::Motor hand(REV_HAND ? -PORT_HAND : PORT_HAND);
+pros::Motor wrist(REV_WRIST ? -PORT_WRIST : PORT_WRIST);
 
 double software_heading = 0.0;  // used only if the IMU is unplugged
 
@@ -70,7 +71,7 @@ void init() {
 
   // Pillar and hand: HOLD so the pillar stays up and the pin stays gripped
   // when you let go of the buttons.
-  pros::Motor* mech_motors[3] = {&pillar_a, &pillar_b, &hand};
+  pros::Motor* mech_motors[4] = {&pillar_a, &pillar_b, &hand, &wrist};
   for (pros::Motor* m : mech_motors) {
     m->set_encoder_units(pros::MotorUnits::degrees);
     m->set_brake_mode(pros::MotorBrake::hold);
@@ -88,6 +89,13 @@ double heading() {
 void reset_heading(double degrees) {
   imu.set_heading(degrees);
   software_heading = wrap360(degrees);
+}
+
+double heading_correction(double target_deg) {
+  const double h = imu.get_heading();
+  if (!std::isfinite(h)) return 0.0;
+  const double error = wrap180(target_deg - h);  // + means turn clockwise
+  return clampd(KP_DRIVER_HOLD * error, -MAX_DRIVER_HOLD_TURN, MAX_DRIVER_HOLD_TURN);
 }
 
 // ---------------------------------------------------------------- X-DRIVE MIX
@@ -121,19 +129,98 @@ void stop_drive(bool hold) {
 }
 
 // ------------------------------------------------------------ PILLAR + HAND
-void pillar_set(int dir) {
-  int power = 0;
-  if (dir > 0) power = PILLAR_UP_POWER;
-  else if (dir < 0) power = -PILLAR_DOWN_POWER;
+namespace {
+bool pillar_holding = false;
+double pillar_hold_a = 0.0;
+double pillar_hold_b = 0.0;
+
+// power = 0 means: remember the current height and use the motors'
+// built-in position control to stay there. move(0) alone lets the claw's
+// weight pull the pillar down.
+void pillar_power(int power) {
+  if (power == 0) {
+    if (!pillar_holding) {
+      pillar_hold_a = pillar_a.get_position();
+      pillar_hold_b = pillar_b.get_position();
+      pillar_holding = true;
+    }
+    pillar_a.move_absolute(pillar_hold_a, PILLAR_HOLD_RPM);
+    pillar_b.move_absolute(pillar_hold_b, PILLAR_HOLD_RPM);
+    return;
+  }
+  pillar_holding = false;
   pillar_a.move(power);
   pillar_b.move(power);
+}
+}  // namespace
+
+void pillar_set(int dir) {
+  if (dir > 0) pillar_power(PILLAR_UP_POWER);
+  else if (dir < 0) pillar_power(-PILLAR_DOWN_POWER);
+  else pillar_power(0);
+}
+
+void pillar_stick(double stick) {
+  if (std::fabs(stick) < PILLAR_STICK_DEADBAND) {
+    pillar_power(0);
+    return;
+  }
+  // Speed follows how far you push: a little = slow, all the way = full.
+  const double limit = stick > 0 ? PILLAR_UP_POWER : PILLAR_DOWN_POWER;
+  const double power = clampd(stick / 127.0, -1.0, 1.0) * limit;
+  pillar_power(static_cast<int>(std::lround(power)));
 }
 
 void hand_set(int dir) {
   int power = 0;
   if (dir > 0) power = HAND_GRAB_POWER;       // fast in
-  else if (dir < 0) power = -HAND_DROP_POWER;  // slow out
+  else if (dir < 0) power = -HAND_DROP_POWER;  // reverse: locks ratchet, opens claw
   hand.move(power);
+}
+
+// -------------------------------------------------------------------- WRIST
+void wrist_set(int dir) {
+  // The power ramps up and down gently, so the claw never jerks.
+  // Once it has slowed to a stop, it remembers that angle and holds it,
+  // so the claw's weight doesn't make it droop.
+  static bool holding = false;
+  static double hold_pos = 0.0;
+  static int power = 0;
+
+  const int target = dir > 0 ? WRIST_POWER : (dir < 0 ? -WRIST_POWER : 0);
+  if (power < target) power = std::min(power + WRIST_RAMP_STEP, target);
+  else if (power > target) power = std::max(power - WRIST_RAMP_STEP, target);
+
+  if (power == 0 && dir == 0) {
+    if (!holding) {
+      hold_pos = wrist.get_position();
+      holding = true;
+    }
+    wrist.move_absolute(hold_pos, WRIST_HOLD_RPM);
+    return;
+  }
+  holding = false;
+  wrist.move(power);
+}
+
+// --------------------------------------------------------------- WHEEL TEST
+void test_wheels() {
+  struct Wheel {
+    pros::Motor* motor;
+    const char* name;
+  };
+  const Wheel wheels[4] = {{&front_left, "FRENTE IZQ"},
+                           {&front_right, "FRENTE DER"},
+                           {&back_left, "ATRAS IZQ"},
+                           {&back_right, "ATRAS DER"}};
+  for (const Wheel& w : wheels) {
+    pros::lcd::print(2, "Prueba: %s (puerto %d)", w.name, std::abs(w.motor->get_port()));
+    w.motor->move(50);
+    pros::delay(1000);
+    w.motor->move(0);
+    pros::delay(500);
+  }
+  pros::lcd::clear_line(2);
 }
 
 // ------------------------------------------------------------- AUTON DRIVING

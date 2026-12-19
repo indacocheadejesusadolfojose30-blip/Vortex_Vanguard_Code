@@ -23,12 +23,17 @@ void autonomous() {
 // ------------------------------------------------------------ DRIVER CONTROL
 /*
  *  LEFT stick   : drive in any direction (forward, back, left, right, diagonals)
- *  RIGHT stick  : push left/right to spin the robot in place
- *  R1           : pillar UP        L1 : pillar DOWN   (let go = it holds)
- *  R2           : hand GRAB (fast) L2 : hand DROP (slow)
+ *  RIGHT stick  : left/right spins the robot in place,
+ *                 up/down moves the pillar (let go = it holds)
+ *  R2           : hand GRAB (fast) L2 : hand DROP (opens the ratchet claw)
+ *  R1 / L1      : claw (wrist) UP / DOWN, medium speed (let go = it holds)
+ *  A (hold)     : hold heading - the robot keeps facing the direction it
+ *                 faced when you pressed A, while the left stick still
+ *                 drives it any direction (right stick turn is ignored)
  *  Y (hold)     : precision mode, 18% speed
  *  B            : reset normal speed to 100% and stop the drive
  *  D-pad UP/DOWN: raise / lower normal speed in 10% steps (30%..100%)
+ *  X            : wheel test (each wheel spins alone for 1 s, name on screen)
  */
 namespace {
 
@@ -63,10 +68,18 @@ void opcontrol() {
   pros::Controller master(pros::E_CONTROLLER_MASTER);
   double normal_scale = xd::NORMAL_SPEED;
   bool was_precision = false;
+  double hold_target = 0.0;
   double out_f = 0, out_s = 0, out_t = 0;
   xd::set_brake(pros::MotorBrake::coast);
 
   while (true) {
+    // ---- wheel test ----
+    if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_X)) {
+      xd::stop_drive(false);
+      xd::test_wheels();
+      out_f = out_s = out_t = 0;
+    }
+
     // ---- speed settings ----
     if (master.get_digital_new_press(RESET_BUTTON)) {
       normal_scale = xd::NORMAL_SPEED;
@@ -105,18 +118,29 @@ void opcontrol() {
     out_s = ramp(out_s, strafe * scale, RAMP_STEP);
     out_t = ramp(out_t, turn * scale * TURN_COMPENSATION, RAMP_STEP);
 
+    // ---- hold heading: A ----
+    if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
+      hold_target = xd::heading();  // lock the direction it faces right now
+    }
+    if (master.get_digital(pros::E_CONTROLLER_DIGITAL_A)) {
+      out_t = xd::heading_correction(hold_target);
+    }
+
     // Turn with no stick movement spins the robot on the spot.
     xd::drive_vector(out_f, out_s, out_t);
 
-    // ---- pillar: R1 up, L1 down (both = nothing) ----
-    const int pillar_dir = (master.get_digital(pros::E_CONTROLLER_DIGITAL_R1) ? 1 : 0) -
-                           (master.get_digital(pros::E_CONTROLLER_DIGITAL_L1) ? 1 : 0);
-    xd::pillar_set(pillar_dir);
+    // ---- pillar: right stick up / down (centered = hold height) ----
+    xd::pillar_stick(master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_Y));
 
-    // ---- hand: R2 grab (fast), L2 drop (slow) (both = nothing) ----
+    // ---- hand: R2 grab (fast), L2 drop / open claw (both = nothing) ----
     const int hand_dir = (master.get_digital(pros::E_CONTROLLER_DIGITAL_R2) ? 1 : 0) -
                          (master.get_digital(pros::E_CONTROLLER_DIGITAL_L2) ? 1 : 0);
     xd::hand_set(hand_dir);
+
+    // ---- wrist: R1 up, L1 down (both = nothing, let go = hold) ----
+    const int wrist_dir = (master.get_digital(pros::E_CONTROLLER_DIGITAL_R1) ? 1 : 0) -
+                          (master.get_digital(pros::E_CONTROLLER_DIGITAL_L1) ? 1 : 0);
+    xd::wrist_set(wrist_dir);
 
     pros::delay(10);
   }

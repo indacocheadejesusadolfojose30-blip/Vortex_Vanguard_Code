@@ -1,25 +1,22 @@
-COMO PONERLO EN PROS
+PROYECTO PROS VEX V5 - X-DRIVE
 
-Opcion A - Proyecto que ya tienes (phoenyx):
-  1. Abre la carpeta del proyecto PROS en VS Code.
-  2. Copia lo que hay en src/ de este zip dentro de src/ del proyecto
-     y lo que hay en include/ dentro de include/ (reemplaza main.cpp y main.h).
-     No borres include/api.h, include/pros/ ni include/liblvgl/.
-  3. PROS > Build & Upload  (o en la terminal: pros mu)
-
-Opcion B - Computadora nueva:
-  1. En VS Code, PROS > Create Project (V5, kernel 4.x).
-  2. Borra src/main.cpp e include/main.h del proyecto nuevo.
-  3. Copia src/ e include/ de este zip dentro del proyecto.
-  4. PROS > Build & Upload
-
-Al prender el robot, dejalo quieto ~2 segundos (calibra el IMU).
+Este directorio contiene el proyecto PROS completo. Abre esta carpeta en VS
+Code con la extension PROS y usa PROS > Build & Upload (o ejecuta `pros mu`).
+Manten el robot quieto unos 2 segundos al iniciar para calibrar el IMU.
 
 PUERTOS (include/subsystems.hpp)
   Ruedas: frente izq 1, frente der 10, atras izq 11, atras der 20
-  IMU 2   Torre 13 y 17   Mano 3
+  IMU 2   Torre 13 y 17   Mano 3   Muneca 19
 
 CONTROLES
-  Stick izq: moverse en cualquier direccion   Stick der: girar
-  R1/L1: torre sube/baja   R2/L2: mano agarra/suelta
-  Y (aguantar): modo lento   B: reset velocidad   D-pad arriba/abajo: velocidad
+  Stick izq: movimiento   Stick der horizontal: girar
+  Stick der vertical: subir/bajar torre
+  R1/L1: muneca arriba/abajo   R2/L2: mano agarra/suelta
+  A (aguantar): mantener rumbo   Y (aguantar): modo lento
+  B: restablecer velocidad   D-pad arriba/abajo: ajustar velocidad
+  X: prueba de ruedas (levanta el robot antes de usarla)
+
+AUTONOMO
+  La ruta de 15 segundos intenta dos ciclos de recoger y anotar. Las distancias
+  de inicio y la opcion MIRROR_ROUTE estan en src/autons.cpp; ajustalas al campo
+  y al lado de salida. Prueba primero con el robot levantado y a baja velocidad.
