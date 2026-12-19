@@ -7,13 +7,14 @@ namespace {
 
 constexpr int AUTONOMOUS_MS = 15000;
 constexpr int STOP_BUFFER_MS = 200;
-constexpr bool MIRROR_ROUTE = false;  // Set true for the opposite corner.
-
-constexpr double SCORE_HEADING = MIRROR_ROUTE ? 270.0 : 90.0;
-constexpr double RETURN_HEADING = MIRROR_ROUTE ? 90.0 : 270.0;
-constexpr double PICKUP_IN = 18.0;  // Forward distance to the game object.
-constexpr double GOAL_IN = 12.0;    // Forward distance after turning toward the goal.
-constexpr int LIFT_MS = 900;
+constexpr double LEFT_HEADING = 270.0;
+constexpr double FORWARD_IN = 11.44;
+constexpr double SLOT_APPROACH_IN = 23.54;
+constexpr int WALL_BUMP_COUNT = 3;
+constexpr int WALL_BUMP_POWER = 45;
+constexpr int WALL_BUMP_MS = 120;
+constexpr int WALL_PAUSE_MS = 120;
+constexpr int LIFT_EXTRA_MS = 250;
 constexpr int WRIST_MOVE_MS = 350;
 
 int time_left(std::uint32_t start) {
@@ -25,7 +26,7 @@ bool drive_forward(double distance, int speed, int max_time, std::uint32_t start
   const int timeout = std::min(max_time, time_left(start));
   if (timeout <= 0) return false;
 
-  return xd::move_relative(0, distance, speed, timeout);
+  return xd::move_relative(0, distance, speed, timeout, true);
 }
 
 bool turn(double heading, int speed, int max_time, std::uint32_t start) {
@@ -36,6 +37,17 @@ bool turn(double heading, int speed, int max_time, std::uint32_t start) {
 void wait(int duration, std::uint32_t start) {
   const int delay = std::min(duration, time_left(start));
   if (delay > 0) pros::delay(delay);
+}
+
+bool bump_wall(std::uint32_t start) {
+  for (int bump = 0; bump < WALL_BUMP_COUNT; ++bump) {
+    if (time_left(start) <= 0) return false;
+    xd::drive_vector(-WALL_BUMP_POWER, 0, 0);
+    wait(WALL_BUMP_MS, start);
+    xd::stop_drive(false);
+    wait(WALL_PAUSE_MS, start);
+  }
+  return true;
 }
 
 void move_wrist(int dir, int duration, std::uint32_t start) {
@@ -75,54 +87,42 @@ void run_autonomous_path() {
   const std::uint32_t start = pros::millis();
   xd::stop_drive(false);
 
-  // Start with the four-bar lowered and the ratchet claw open for pickup.
-  move_lift(-1, 300, start);
+  // Use the back wall to square the robot before defining its heading.
+  if (!bump_wall(start)) {
+    abort_path("AUTO: wall align failed");
+    return;
+  }
+  xd::reset_heading(0.0);
+
+  // Keep the preloaded pin gripped and raise the four-bar while driving out.
+  xd::hand_set(0);
+  move_wrist(0, 0, start);
+  xd::pillar_set(1);
+  if (!drive_forward(FORWARD_IN, 70, 2500, start)) {
+    abort_path("AUTO: forward drive failed");
+    return;
+  }
+  wait(LIFT_EXTRA_MS, start);
+  xd::pillar_set(0);
+
+  // Turn left toward the nearest slot and approach it straight on.
+  if (!turn(LEFT_HEADING, 75, 2000, start)) {
+    abort_path("AUTO: left turn failed");
+    return;
+  }
+  if (!drive_forward(SLOT_APPROACH_IN, 70, 3000, start)) {
+    abort_path("AUTO: slot approach failed");
+    return;
+  }
+
+  // Lower and tilt the claw into the slot, then release the pin.
+  move_lift(-1, 200, start);
   move_wrist(-1, WRIST_MOVE_MS, start);
-  xd::hand_set(-1);
-  wait(200, start);
-  xd::hand_set(0);
-
-  // Drive into the object while the claw closes around it.
-  if (time_left(start) <= 0) {
-    abort_path("AUTO: no pickup time");
-    return;
-  }
-  xd::hand_set(1);
-  const bool reached_pickup = drive_forward(PICKUP_IN, 70, 2200, start);
-  wait(300, start);
-  xd::hand_set(0);
-  if (!reached_pickup) {
-    abort_path("AUTO: pickup drive failed");
-    return;
-  }
-
-  // Face the goal, then drive forward to score.
-  move_lift(1, LIFT_MS, start);
-  move_wrist(1, WRIST_MOVE_MS, start);
-  if (!turn(SCORE_HEADING, 75, 2000, start)) {
-    abort_path("AUTO: score turn failed");
-    return;
-  }
-  if (!drive_forward(GOAL_IN, 85, 1800, start)) {
-    abort_path("AUTO: score drive failed");
-    return;
-  }
-
-  // Release the load, face back toward the pickup lane, and return.
-  move_lift(-1, 250, start);
   xd::hand_set(-1);
   wait(250, start);
   xd::hand_set(0);
-  if (!turn(RETURN_HEADING, 75, 2500, start) ||
-      !drive_forward(GOAL_IN, 100, 1800, start) ||
-      !turn(180.0, 75, 2000, start) ||
-      !drive_forward(PICKUP_IN, 100, 2200, start)) {
-    abort_path("AUTO: return path failed");
-    return;
-  }
 
   xd::pillar_set(0);
-  xd::hand_set(0);
   xd::wrist_set(0);
   xd::stop_drive(true);
   pros::lcd::set_text(2, "AUTO: complete");

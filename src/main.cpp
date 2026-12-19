@@ -7,7 +7,7 @@ namespace {
 enum class Route { Original, DriveTest, Preload };
 
 // Choose Route::Original, Route::DriveTest or Route::Preload, then build and upload.
-constexpr Route AUTON_ROUTE = Route::Original;
+constexpr Route AUTON_ROUTE = Route::Preload;
 }  // namespace
 
 void initialize() {
@@ -23,10 +23,11 @@ void disabled() {}
 
 void competition_initialize() {}
 
+// Preload route is in src/autons.cpp; Original and DriveTest are in src/preload.cpp.
 void autonomous() {
   xd::reset_heading(0.0);
   pros::lcd::clear_line(3);
-  if (AUTON_ROUTE == Route::Original) run_autonomous_path();
+  if (AUTON_ROUTE == Route::Preload) run_autonomous_path();
   else run_preload_path(AUTON_ROUTE == Route::DriveTest);
 }
 
