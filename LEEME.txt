@@ -18,30 +18,24 @@ CONTROLES
 
 SELECCION DEL AUTONOMO EN EL CODIGO
   En src/main.cpp, cambia solo el valor de AUTON_ROUTE en esta linea:
-  constexpr Route AUTON_ROUTE = Route::Original;
+  constexpr Route AUTON_ROUTE = Route::Preload;
 
-  Route::Original   Ruta original de src/autons.cpp (predeterminada).
+  Route::Original   Ruta original de src/autons.cpp.
   Route::DriveTest  Prueba el recorrido sin pin, sin accionar la pinza ni la torre.
-  Route::Preload    Ruta completa de precarga de src/preload.cpp.
+  Route::Preload    Ruta completa de precarga de src/preload.cpp (predeterminada).
 
   Compila y carga el programa despues de cada cambio. Al iniciar, la pantalla
   del Brain muestra la ruta elegida. Los botones no cambian la seleccion.
 
 AUTONOMO OVERRIDE - UN PIN DE PRECARGA
-  Coloca el robot mirando hacia la meta, con el pin ya sujeto en la mano.
-  La torre y la muneca deben partir siempre de la misma posicion baja.
-  Verifica que haya espacio para subirlas y que el recorrido este despejado.
+  Empieza con el pin sujeto, la torre y la muneca bajas. La meta debe quedar
+  a la izquierda del robot despues del primer avance. Deja espacio para girar.
+  1. Avanza 12 pulgadas y gira 90 grados a la izquierda.
+  2. Avanza 12 pulgadas, eleva la torre y la muneca, baja un poco y suelta el pin.
+  3. Retrocede 12 pulgadas y gira 90 grados a la derecha para recuperar el rumbo inicial.
 
-  Usa Route::DriveTest para probar sin pin. Ajusta las distancias en
-  src/preload.cpp. Marca la salida y mide el avance hasta la posicion
-  donde la mano debe soltar el pin. Ajusta FORWARD_IN (18 pulgadas de prueba).
-  RIGHT_IN permite corregir la alineacion antes de subir la torre. Usa un
-  valor negativo para ir a la izquierda. RETREAT_IN controla el retroceso.
-  Repite la prueba desde la misma marca y revisa el mensaje en la pantalla.
-
-  Antes de probar con el pin, comprueba LIFT_MS, WRIST_MS y LOWER_MS con
-  espacio libre. Estos tiempos dependen del mecanismo. Evita los topes.
-  Elige Route::Preload, compila y carga. La ruta agarra el pin,
-  se alinea, sube, avanza, baja un poco, suelta y retrocede 8 pulgadas.
-  Si falla el avance, se detiene sin abrir la mano. Los encoders no detectan
-  el patinaje ni confirman que el pin entro en la meta.
+  Prueba primero con Route::DriveTest sin pin. Mide cada tramo y ambos giros.
+  Los encoders no detectan el patinaje. Si falla un movimiento, la pantalla
+  indica el paso y se cancela el resto de la ruta.
+  Comprueba LIFT_MS, WRIST_MS y LOWER_MS en src/preload.cpp antes de usar
+  Route::Preload. Ajusta los tiempos para evitar los topes del mecanismo.

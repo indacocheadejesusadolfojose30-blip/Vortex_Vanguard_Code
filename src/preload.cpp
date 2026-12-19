@@ -5,11 +5,10 @@
 
 namespace {
 
-// Start with the preload seated in the claw and the robot facing the goal.
-// Measure from the starting position to the scoring position, in inches.
-constexpr double RIGHT_IN = 0.0;  // Optional alignment before lifting. Negative = left.
-constexpr double FORWARD_IN = 18.0;
-constexpr double RETREAT_IN = 8.0;
+// Begin with the pin secured and the goal to the left of the first waypoint.
+constexpr double LEG_IN = 12.0;
+constexpr int DRIVE_MS = 2200;
+constexpr int TURN_MS = 2500;
 constexpr int LIFT_MS = 900;
 constexpr int WRIST_MS = 350;
 constexpr int LOWER_MS = 250;
@@ -20,9 +19,14 @@ int remaining(std::uint32_t start) {
   return std::max(0, BUDGET_MS - static_cast<int>(pros::millis() - start));
 }
 
-bool drive(double x, double y, int power, int limit, std::uint32_t start) {
-  const int timeout = std::min(limit, remaining(start));
-  return timeout > 0 && xd::move_relative(x, y, power, timeout, true);
+bool drive(double inches, std::uint32_t start) {
+  const int timeout = std::min(DRIVE_MS, remaining(start));
+  return timeout > 0 && xd::move_relative(0, inches, 55, timeout, true);
+}
+
+bool turn(double heading, std::uint32_t start) {
+  const int timeout = std::min(TURN_MS, remaining(start));
+  return timeout > 0 && xd::turn_to(heading, 75, timeout);
 }
 
 void lift(int direction, int ms) {
@@ -51,27 +55,25 @@ const char* score_preload(std::uint32_t start, bool drive_only) {
     xd::hand_set(0);
   }
 
-  if (RIGHT_IN != 0.0) {
-    pros::lcd::set_text(2, "AUTO: align");
-    if (!drive(RIGHT_IN, 0, 45, 2500, start)) return "STOP: alignment failed";
-  }
+  pros::lcd::set_text(2, "AUTO: forward 12 in");
+  if (!drive(LEG_IN, start)) return "STOP: first drive failed";
+
+  // turn_to uses absolute clockwise degrees. Start is 0, left is 270.
+  pros::lcd::set_text(2, "AUTO: left 90 deg");
+  if (!turn(270.0, start)) return "STOP: left turn failed";
+
+  pros::lcd::set_text(2, "AUTO: approach 12 in");
+  if (!drive(LEG_IN, start)) return "STOP: approach failed";
 
   if (!drive_only) {
-    pros::lcd::set_text(2, "AUTO: raise");
     constexpr int ramp_ms = 10 * ((xd::WRIST_POWER + xd::WRIST_RAMP_STEP - 1) /
                                   xd::WRIST_RAMP_STEP);
-    if (remaining(start) < LIFT_MS + WRIST_MS + ramp_ms + 100)
-      return "STOP: no lift time";
+    if (remaining(start) < LIFT_MS + WRIST_MS + ramp_ms + LOWER_MS + RELEASE_MS + 500)
+      return "STOP: no placement time";
+    pros::lcd::set_text(2, "AUTO: raise");
     lift(1, LIFT_MS);
     raise_wrist();
-  }
 
-  pros::lcd::set_text(2, "AUTO: approach");
-  if (!drive(0, FORWARD_IN, 50, 3500, start)) return "STOP: approach failed";
-
-  if (!drive_only) {
-    // Leave time to settle, place the pin and clear it before backing away.
-    if (remaining(start) < LOWER_MS + RELEASE_MS + 500) return "STOP: no drop time";
     pros::lcd::set_text(2, "AUTO: place pin");
     pros::delay(150);
     lift(-1, LOWER_MS);
@@ -81,8 +83,12 @@ const char* score_preload(std::uint32_t start, bool drive_only) {
     pros::delay(200);
   }
 
-  pros::lcd::set_text(2, "AUTO: retreat");
-  if (!drive(0, -RETREAT_IN, 40, 2200, start)) return "STOP: retreat failed";
+  pros::lcd::set_text(2, "AUTO: back 12 in");
+  if (!drive(-LEG_IN, start)) return "STOP: retreat failed";
+
+  pros::lcd::set_text(2, "AUTO: right 90 deg");
+  if (!turn(0.0, start)) return "STOP: right turn failed";
+
   return drive_only ? "AUTO: drive test done" : "AUTO: route done";
 }
 
