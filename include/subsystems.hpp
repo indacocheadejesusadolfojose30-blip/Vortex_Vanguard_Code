@@ -108,7 +108,8 @@ void reset_heading(double degrees = 0.0);
 double heading_correction(double target_deg);
 
 // Motion functions return true only after reaching and settling at the target.
-bool move_relative(double x_in, double y_in, int max_speed = 110, int timeout_ms = 0);
+bool move_relative(double x_in, double y_in, int max_speed = 110, int timeout_ms = 0,
+                   bool encoder_only = false);
 bool turn_to(double target_deg, int max_speed = 100, int timeout_ms = 2000);
 
 // Pillar: dir = +1 up, -1 down, 0 stop and actively hold that height.

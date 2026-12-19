@@ -2,7 +2,7 @@ PROYECTO PROS VEX V5 - X-DRIVE
 
 Este directorio contiene el proyecto PROS completo. Abre esta carpeta en VS
 Code con la extension PROS y usa PROS > Build & Upload (o ejecuta `pros mu`).
-Manten el robot quieto unos 2 segundos al iniciar para calibrar el IMU.
+Si hay un IMU en el puerto 2, manten el robot quieto durante la calibracion.
 
 PUERTOS (include/subsystems.hpp)
   Ruedas: frente izq 1, frente der 10, atras izq 11, atras der 20
@@ -12,11 +12,32 @@ CONTROLES
   Stick izq: movimiento   Stick der horizontal: girar
   Stick der vertical: subir/bajar torre
   R1/L1: muneca arriba/abajo   R2/L2: mano agarra/suelta
-  A (aguantar): mantener rumbo   Y (aguantar): modo lento
+  A (aguantar): mantener rumbo (requiere IMU)   Y (aguantar): modo lento
   B: restablecer velocidad   D-pad arriba/abajo: ajustar velocidad
   X: prueba de ruedas (levanta el robot antes de usarla)
 
-AUTONOMO
-  La ruta de 15 segundos intenta dos ciclos de recoger y anotar. Las distancias
-  de inicio y la opcion MIRROR_ROUTE estan en src/autons.cpp; ajustalas al campo
-  y al lado de salida. Prueba primero con el robot levantado y a baja velocidad.
+SELECCION EN LA PANTALLA DEL BRAIN
+  Antes del autonomo, pulsa uno de los tres botones de la pantalla.
+  Izquierda (Original) usa src/autons.cpp. Es la opcion al reiniciar.
+  Centro (Test) prueba el recorrido de precarga sin mover la pinza ni la torre.
+  Derecha (Preload) ejecuta la nueva ruta completa de src/preload.cpp.
+  Confirma la seleccion en "Next auton". Cambiarla no inicia el movimiento.
+
+AUTONOMO OVERRIDE - UN PIN DE PRECARGA
+  Coloca el robot mirando hacia la meta, con el pin ya sujeto en la mano.
+  La torre y la muneca deben partir siempre de la misma posicion baja.
+  Verifica que haya espacio para subirlas y que el recorrido este despejado.
+
+  Selecciona Test para probar sin pin. Ajusta las distancias en
+  src/preload.cpp. Marca la salida y mide el avance hasta la posicion
+  donde la mano debe soltar el pin. Ajusta FORWARD_IN (18 pulgadas de prueba).
+  RIGHT_IN permite corregir la alineacion antes de subir la torre. Usa un
+  valor negativo para ir a la izquierda. RETREAT_IN controla el retroceso.
+  Repite la prueba desde la misma marca y revisa el mensaje en la pantalla.
+
+  Antes de probar con el pin, comprueba LIFT_MS, WRIST_MS y LOWER_MS con
+  espacio libre. Estos tiempos dependen del mecanismo. Evita los topes.
+  Compila y carga los ajustes. Selecciona Preload. La ruta agarra el pin,
+  se alinea, sube, avanza, baja un poco, suelta y retrocede 8 pulgadas.
+  Si falla el avance, se detiene sin abrir la mano. Los encoders no detectan
+  el patinaje ni confirman que el pin entro en la meta.

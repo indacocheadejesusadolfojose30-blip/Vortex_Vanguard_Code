@@ -40,7 +40,7 @@ double wrap360(double a) {
   return a;
 }
 
-bool imu_ok() { return std::isfinite(imu.get_heading()); }
+bool imu_ok() { return imu.is_installed() && std::isfinite(imu.get_heading()); }
 
 double wheel_in(pros::Motor& m) { return m.get_position() * kInchPerMotorDeg; }
 
@@ -77,21 +77,23 @@ void init() {
     m->set_brake_mode(pros::MotorBrake::hold);
   }
 
-  imu.reset(true);  // blocks until calibrated (~2 s, keep the robot still)
+  if (imu.is_installed()) imu.reset(true);  // blocks until calibrated (~2 s, keep the robot still)
   reset_heading(0.0);
 }
 
 double heading() {
+  if (!imu.is_installed()) return software_heading;
   const double h = imu.get_heading();
   return std::isfinite(h) ? h : software_heading;
 }
 
 void reset_heading(double degrees) {
-  imu.set_heading(degrees);
+  if (imu.is_installed()) imu.set_heading(degrees);
   software_heading = wrap360(degrees);
 }
 
 double heading_correction(double target_deg) {
+  if (!imu.is_installed()) return 0.0;
   const double h = imu.get_heading();
   if (!std::isfinite(h)) return 0.0;
   const double error = wrap180(target_deg - h);  // + means turn clockwise
@@ -224,7 +226,7 @@ void test_wheels() {
 }
 
 // ------------------------------------------------------------- AUTON DRIVING
-bool move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
+bool move_relative(double x_in, double y_in, int max_speed, int timeout_ms, bool encoder_only) {
   const double dist = std::hypot(x_in, y_in);
   if (dist < 0.05) return true;
   const double ux = x_in / dist;
@@ -235,7 +237,7 @@ bool move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
   const double norm = std::max(std::fabs(ux + uy), std::fabs(uy - ux));
 
   tare_all();
-  const bool use_imu = imu_ok();
+  const bool use_imu = !encoder_only && imu_ok();
   const double hold_heading = use_imu ? imu.get_heading() : 0.0;
   set_brake(pros::MotorBrake::coast);
 
@@ -245,8 +247,16 @@ bool move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
   const std::uint32_t t0 = pros::millis();
 
   while (static_cast<int>(pros::millis() - t0) < timeout_ms) {
-    const double a = (wheel_in(front_left) + wheel_in(back_right)) / 2.0;
-    const double b = (wheel_in(front_right) + wheel_in(back_left)) / 2.0;
+    const double fl = wheel_in(front_left), fr = wheel_in(front_right);
+    const double bl = wheel_in(back_left), br = wheel_in(back_right);
+    if (!std::isfinite(fl) || !std::isfinite(fr) ||
+        !std::isfinite(bl) || !std::isfinite(br)) {
+      stop_drive(true);
+      pros::lcd::set_text(3, "Check drive encoders");
+      return false;
+    }
+    const double a = (fl + br) / 2.0;
+    const double b = (fr + bl) / 2.0;
     // Project the wheel-travel averages from their 45-degree drive axes.
     const double dy = (a + b) / kSqrt2;
     const double dx = (a - b) / kSqrt2;
@@ -264,7 +274,9 @@ bool move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
       cmd = want;
     }
 
-    double turn = 0.0;
+    // Translation cancels in the left-minus-right wheel displacement.
+    const double yaw_deg = (fl + bl - fr - br) * 180.0 / (4.0 * kInchPerRadian * kPi);
+    double turn = encoder_only ? clampd(-KP_HEADING_HOLD * yaw_deg, -20, 20) : 0.0;
     if (use_imu) {
       const double h = imu.get_heading();
       if (std::isfinite(h)) turn = clampd(KP_HEADING_HOLD * wrap180(hold_heading - h), -40, 40);
