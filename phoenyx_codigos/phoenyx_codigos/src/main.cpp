@@ -1,0 +1,123 @@
+#include "main.h"
+
+#include <algorithm>
+#include <cmath>
+
+// ------------------------------------------------------------------ STARTUP
+void initialize() {
+  pros::lcd::initialize();
+  pros::lcd::set_text(1, "X-drive: calibrating IMU...");
+  xd::init();
+  pros::lcd::set_text(1, "X-drive: ready");
+}
+
+void disabled() {}
+
+void competition_initialize() {}
+
+void autonomous() {
+  xd::reset_heading(0.0);
+  run_autonomous_path();
+}
+
+// ------------------------------------------------------------ DRIVER CONTROL
+/*
+ *  LEFT stick   : drive in any direction (forward, back, left, right, diagonals)
+ *  RIGHT stick  : push left/right to spin the robot in place
+ *  R1           : pillar UP        L1 : pillar DOWN   (let go = it holds)
+ *  R2           : hand GRAB (fast) L2 : hand DROP (slow)
+ *  Y (hold)     : precision mode, 18% speed
+ *  B            : reset normal speed to 100% and stop the drive
+ *  D-pad UP/DOWN: raise / lower normal speed in 10% steps (30%..100%)
+ */
+namespace {
+
+// Smooth stick response: a cubic blend applied to the STICK'S LENGTH, not to
+// each axis separately, so diagonals keep exactly the angle you push.
+void shape_stick(double& x, double& y) {
+  const double mag = std::hypot(x, y) / 127.0;
+  if (mag < 1e-6) return;
+  const double shaped = 0.6 * mag + 0.4 * mag * mag * mag;
+  const double k = shaped / mag;
+  x *= k;
+  y *= k;
+}
+
+// Limits how fast a command can SPEED UP (stopping is still instant).
+double ramp(double current, double target, double max_step) {
+  if (std::fabs(target) > std::fabs(current) || (target * current) < 0) {
+    return current + std::max(-max_step, std::min(max_step, target - current));
+  }
+  return target;
+}
+
+}  // namespace
+
+void opcontrol() {
+  constexpr pros::controller_digital_e_t PRECISION_BUTTON = pros::E_CONTROLLER_DIGITAL_Y;
+  constexpr pros::controller_digital_e_t RESET_BUTTON = pros::E_CONTROLLER_DIGITAL_B;
+  constexpr double TURN_COMPENSATION =
+      ((xd::ROBOT_WIDTH_IN + xd::ROBOT_LENGTH_IN) / 2.0) / xd::OLD_SQUARE_IN;
+  constexpr double RAMP_STEP = 25.0;  // power added per 10 ms at most (~50 ms to full)
+
+  pros::Controller master(pros::E_CONTROLLER_MASTER);
+  double normal_scale = xd::NORMAL_SPEED;
+  bool was_precision = false;
+  double out_f = 0, out_s = 0, out_t = 0;
+  xd::set_brake(pros::MotorBrake::coast);
+
+  while (true) {
+    // ---- speed settings ----
+    if (master.get_digital_new_press(RESET_BUTTON)) {
+      normal_scale = xd::NORMAL_SPEED;
+      xd::stop_drive(false);
+      master.rumble(".");
+    }
+    if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP)) {
+      normal_scale = std::min(1.0, normal_scale + 0.1);
+    }
+    if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)) {
+      normal_scale = std::max(0.3, normal_scale - 0.1);
+    }
+
+    const bool precision = master.get_digital(PRECISION_BUTTON);
+    if (precision != was_precision) {
+      xd::set_brake(precision ? pros::MotorBrake::brake : pros::MotorBrake::coast);
+      was_precision = precision;
+    }
+    const double scale = precision ? xd::PRECISION_SPEED : normal_scale;
+
+    // ---- drive ----
+    double strafe = master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_X);
+    double forward = master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
+    double turn = master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
+
+    if (std::hypot(strafe, forward) < xd::JOYSTICK_DEADBAND) {
+      strafe = 0;
+      forward = 0;
+    }
+    if (std::fabs(turn) < xd::JOYSTICK_DEADBAND) turn = 0;
+
+    shape_stick(strafe, forward);
+    turn = (0.6 * (turn / 127.0) + 0.4 * std::pow(turn / 127.0, 3)) * 127.0;
+
+    out_f = ramp(out_f, forward * scale, RAMP_STEP);
+    out_s = ramp(out_s, strafe * scale, RAMP_STEP);
+    out_t = ramp(out_t, turn * scale * TURN_COMPENSATION, RAMP_STEP);
+
+    // Turn with no stick movement spins the robot on the spot.
+    xd::drive_vector(out_f, out_s, out_t);
+
+    // ---- pillar: R1 up, L1 down (both = nothing) ----
+    const int pillar_dir = (master.get_digital(pros::E_CONTROLLER_DIGITAL_R1) ? 1 : 0) -
+                           (master.get_digital(pros::E_CONTROLLER_DIGITAL_L1) ? 1 : 0);
+    xd::pillar_set(pillar_dir);
+
+    // ---- hand: R2 grab (fast), L2 drop (slow) (both = nothing) ----
+    const int hand_dir = (master.get_digital(pros::E_CONTROLLER_DIGITAL_R2) ? 1 : 0) -
+                         (master.get_digital(pros::E_CONTROLLER_DIGITAL_L2) ? 1 : 0);
+    xd::hand_set(hand_dir);
+
+    pros::delay(10);
+  }
+}

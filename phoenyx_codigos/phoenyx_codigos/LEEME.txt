@@ -1,0 +1,25 @@
+COMO PONERLO EN PROS
+
+Opcion A - Proyecto que ya tienes (phoenyx):
+  1. Abre la carpeta del proyecto PROS en VS Code.
+  2. Copia lo que hay en src/ de este zip dentro de src/ del proyecto
+     y lo que hay en include/ dentro de include/ (reemplaza main.cpp y main.h).
+     No borres include/api.h, include/pros/ ni include/liblvgl/.
+  3. PROS > Build & Upload  (o en la terminal: pros mu)
+
+Opcion B - Computadora nueva:
+  1. En VS Code, PROS > Create Project (V5, kernel 4.x).
+  2. Borra src/main.cpp e include/main.h del proyecto nuevo.
+  3. Copia src/ e include/ de este zip dentro del proyecto.
+  4. PROS > Build & Upload
+
+Al prender el robot, dejalo quieto ~2 segundos (calibra el IMU).
+
+PUERTOS (include/subsystems.hpp)
+  Ruedas: frente izq 1, frente der 10, atras izq 11, atras der 20
+  IMU 2   Torre 13 y 17   Mano 3
+
+CONTROLES
+  Stick izq: moverse en cualquier direccion   Stick der: girar
+  R1/L1: torre sube/baja   R2/L2: mano agarra/suelta
+  Y (aguantar): modo lento   B: reset velocidad   D-pad arriba/abajo: velocidad
