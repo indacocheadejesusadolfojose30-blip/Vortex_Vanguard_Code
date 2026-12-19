@@ -1,31 +1,22 @@
 #include "main.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 
-// ------------------------------------------------------------------ STARTUP
 namespace {
 enum class Route { Original, DriveTest, Preload };
-std::atomic<Route> selected{Route::Original};
 
-void select_route(Route route) {
-  selected.store(route);
-  const char* label = route == Route::Original ? "Original" :
-                      route == Route::DriveTest ? "Drive test" : "Preload";
-  pros::lcd::print(1, "Next auton: %s", label);
-}
+// Choose Route::Original, Route::DriveTest or Route::Preload, then build and upload.
+constexpr Route AUTON_ROUTE = Route::Original;
 }  // namespace
 
 void initialize() {
   pros::lcd::initialize();
   pros::lcd::set_text(1, "X-drive: initializing...");
   xd::init();
-  select_route(Route::Original);
-  pros::lcd::set_text(6, "Original      Test      Preload");
-  pros::lcd::register_btn0_cb([] { select_route(Route::Original); });
-  pros::lcd::register_btn1_cb([] { select_route(Route::DriveTest); });
-  pros::lcd::register_btn2_cb([] { select_route(Route::Preload); });
+  const char* label = AUTON_ROUTE == Route::Original ? "Original" :
+                      AUTON_ROUTE == Route::DriveTest ? "DriveTest" : "Preload";
+  pros::lcd::print(1, "Auton: %s", label);
 }
 
 void disabled() {}
@@ -34,11 +25,9 @@ void competition_initialize() {}
 
 void autonomous() {
   xd::reset_heading(0.0);
-  // Snapshot once so a screen press cannot change a running route.
-  const Route route = selected.load();
   pros::lcd::clear_line(3);
-  if (route == Route::Original) run_autonomous_path();
-  else run_preload_path(route == Route::DriveTest);
+  if (AUTON_ROUTE == Route::Original) run_autonomous_path();
+  else run_preload_path(AUTON_ROUTE == Route::DriveTest);
 }
 
 // ------------------------------------------------------------ DRIVER CONTROL
