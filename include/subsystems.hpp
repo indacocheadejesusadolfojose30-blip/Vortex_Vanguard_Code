@@ -82,6 +82,7 @@ inline constexpr int JOYSTICK_DEADBAND = 6;
 
 // ------------------------------------------------------------ AUTON TUNING
 inline constexpr double KP_DISTANCE = 7.0;
+inline constexpr double KP_CROSS_TRACK = 5.0;
 inline constexpr double KP_HEADING_HOLD = 3.0;
 // Driver hold-heading (L1): how hard it turns back, and the most it can use.
 inline constexpr double KP_DRIVER_HOLD = 3.0;

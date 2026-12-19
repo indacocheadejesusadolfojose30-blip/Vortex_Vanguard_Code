@@ -246,9 +246,11 @@ void move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
   while (static_cast<int>(pros::millis() - t0) < timeout_ms) {
     const double a = (wheel_in(front_left) + wheel_in(back_right)) / 2.0;
     const double b = (wheel_in(front_right) + wheel_in(back_left)) / 2.0;
+    // Project the wheel-travel averages from their 45-degree drive axes.
     const double dy = (a + b) / kSqrt2;
     const double dx = (a - b) / kSqrt2;
     const double error = dist - (ux * dx + uy * dy);
+    const double cross_track = ux * dy - uy * dx;
 
     double want = 0.0;
     if (std::fabs(error) > DISTANCE_TOLERANCE_IN) {
@@ -267,10 +269,17 @@ void move_relative(double x_in, double y_in, int max_speed, int timeout_ms) {
       if (std::isfinite(h)) turn = clampd(KP_HEADING_HOLD * wrap180(hold_heading - h), -40, 40);
     }
 
+    const double cross_error =
+        std::fabs(cross_track) <= DISTANCE_TOLERANCE_IN ? 0.0 : cross_track;
+    const double cross_correction =
+        clampd(-KP_CROSS_TRACK * cross_error, -max_speed, max_speed);
     const double k = cmd / norm;
-    drive_vector(uy * k, ux * k, turn);
+    const double forward = uy * k + ux * cross_correction;
+    const double strafe = ux * k - uy * cross_correction;
+    drive_vector(forward, strafe, turn);
 
-    if (std::fabs(error) <= DISTANCE_TOLERANCE_IN) {
+    if (std::fabs(error) <= DISTANCE_TOLERANCE_IN &&
+        std::fabs(cross_error) <= DISTANCE_TOLERANCE_IN) {
       settled_ms += 10;
       if (settled_ms >= 100) break;
     } else {
